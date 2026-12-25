@@ -89,6 +89,31 @@ def compute_rich_features_from_attentions(attentions: tuple[torch.Tensor, ...]) 
     return torch.cat([mean_entropy, std_entropy, deltas], dim=1)
 
 
+def compute_per_head_entropy_from_attentions(
+    attentions: tuple[torch.Tensor, ...],
+) -> torch.Tensor:
+    """Compute per-head attention entropy across all layers (Paper Section 3.1 / 4.4).
+
+    Unlike `compute_entropy_from_attentions` (which averages over all heads per layer),
+    this preserves every head's Shannon entropy H(A_h) for each layer, producing a
+    [batch, num_layers * num_heads] feature vector (144 dims for CLIP ViT-B/32).
+    """
+    if len(attentions) == 0:
+        raise DetectionError(
+            "Received an empty attentions tuple — cannot compute entropy. This usually means "
+            "the VLM's attention backend doesn't support output_attentions=True (see Module 2's "
+            "eager-attention fix)."
+        )
+
+    per_layer_head_entropies = []
+    for layer_attention in attentions:
+        probabilities = layer_attention.clamp(min=1e-9)
+        entropy = -(probabilities * probabilities.log()).sum(dim=-1)  # [batch, heads, tokens]
+        per_layer_head_entropies.append(entropy.mean(dim=-1))  # [batch, heads]
+
+    return torch.cat(per_layer_head_entropies, dim=1)  # [batch, num_layers * num_heads]
+
+
 def extract_attention_entropy(vlm: BaseVLM, pixel_values: torch.Tensor) -> torch.Tensor:
     """Extract the (plain, mean-only) attention-entropy feature vector for a real image
     via a real VLM."""
@@ -101,3 +126,9 @@ def extract_rich_features(vlm: BaseVLM, pixel_values: torch.Tensor) -> torch.Ten
     image via a real VLM. See compute_rich_features_from_attentions for details."""
     attentions = vlm.get_vision_attentions(pixel_values)
     return compute_rich_features_from_attentions(attentions)
+
+
+def extract_per_head_entropy(vlm: BaseVLM, pixel_values: torch.Tensor) -> torch.Tensor:
+    """Extract per-head attention-entropy features [batch, num_layers * num_heads]."""
+    attentions = vlm.get_vision_attentions(pixel_values)
+    return compute_per_head_entropy_from_attentions(attentions)

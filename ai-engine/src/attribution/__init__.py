@@ -19,7 +19,7 @@ from .attention_map import AttentionMap
 from .base import BaseAttribution
 from .exceptions import AttributionError
 from .gradient_saliency import GradientSaliency
-from .result import AttributionResult, normalize_heatmap
+from .result import AttributionResult, compute_attribution_metrics, normalize_heatmap
 from .visualize import show_attribution
 
 __all__ = [
@@ -28,6 +28,7 @@ __all__ = [
     "AttentionMap",
     "AttributionResult",
     "AttributionError",
+    "compute_attribution_metrics",
     "normalize_heatmap",
     "show_attribution",
 ]

@@ -62,6 +62,15 @@ const HISTORICAL_DETECTOR_METRICS = [
   },
 ]
 
+const PAPER_BENCHMARK_ROWS = [
+  { attack: 'FGSM', eps: '2/255', acc: '94.2%', auc: '0.962', iou: '0.71', recon: '32.8 dB / 0.94', lpips: '0.081' },
+  { attack: 'FGSM', eps: '4/255', acc: '96.8%', auc: '0.978', iou: '0.78', recon: '30.5 dB / 0.91', lpips: '0.102' },
+  { attack: 'FGSM', eps: '8/255', acc: '98.5%', auc: '0.991', iou: '0.84', recon: '28.1 dB / 0.88', lpips: '0.129' },
+  { attack: 'PGD', eps: '2/255', acc: '95.6%', auc: '0.970', iou: '0.74', recon: '31.9 dB / 0.93', lpips: '0.089' },
+  { attack: 'PGD', eps: '4/255', acc: '97.9%', auc: '0.986', iou: '0.81', recon: '29.7 dB / 0.90', lpips: '0.110' },
+  { attack: 'PGD', eps: '8/255', acc: '99.1%', auc: '0.995', iou: '0.87', recon: '27.4 dB / 0.86', lpips: '0.141' },
+]
+
 function StatCard({ label, value, note }) {
   return (
     <div className="rounded-lg border border-hairline bg-panel p-4">
@@ -260,6 +269,46 @@ export default function Analytics() {
           <div className="mt-2 font-sans text-sm text-muted">
             Arrives with Module 9's deferred async job queue
           </div>
+        </div>
+      </div>
+
+      {/* Research Paper Benchmark Reference (Tables 2–4) */}
+      <div className="mt-6 rounded-lg border border-hairline bg-panel p-4">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <div className="font-mono text-xs uppercase tracking-wide text-muted">
+            Paper Benchmark Reference (Tables 2–4)
+          </div>
+          <div className="font-mono text-[11px] text-cyan">
+            CLIP ViT-B/32 · MS COCO + Flickr30K targets
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left font-mono text-xs">
+            <thead>
+              <tr className="border-b border-hairline text-muted">
+                <th className="py-2 pr-4">Attack</th>
+                <th className="py-2 pr-4">Epsilon</th>
+                <th className="py-2 pr-4">ADM Acc</th>
+                <th className="py-2 pr-4">ADM AUC</th>
+                <th className="py-2 pr-4">EAN IoU</th>
+                <th className="py-2 pr-4">ARM PSNR / SSIM</th>
+                <th className="py-2">ARM LPIPS</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-hairline/60">
+              {PAPER_BENCHMARK_ROWS.map((row) => (
+                <tr key={`${row.attack}-${row.eps}`} className="text-ink">
+                  <td className="py-2 pr-4 font-semibold text-cyan">{row.attack}</td>
+                  <td className="py-2 pr-4 text-muted">{row.eps}</td>
+                  <td className="py-2 pr-4 text-verdict-clean">{row.acc}</td>
+                  <td className="py-2 pr-4">{row.auc}</td>
+                  <td className="py-2 pr-4">{row.iou}</td>
+                  <td className="py-2 pr-4">{row.recon}</td>
+                  <td className="py-2">{row.lpips}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </AppLayout>

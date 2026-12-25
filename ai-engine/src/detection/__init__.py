@@ -33,8 +33,10 @@ from .detector import EntropyClassifier
 from .exceptions import DetectionError, DetectorNotFittedError
 from .features import (
     compute_entropy_from_attentions,
+    compute_per_head_entropy_from_attentions,
     compute_rich_features_from_attentions,
     extract_attention_entropy,
+    extract_per_head_entropy,
     extract_rich_features,
 )
 from .visualize import plot_confusion_matrix, plot_entropy_profiles, plot_roc_curve
@@ -46,7 +48,9 @@ __all__ = [
     "DetectorNotFittedError",
     "DetectionError",
     "compute_entropy_from_attentions",
+    "compute_per_head_entropy_from_attentions",
     "extract_attention_entropy",
+    "extract_per_head_entropy",
     "compute_rich_features_from_attentions",
     "extract_rich_features",
     "plot_entropy_profiles",
