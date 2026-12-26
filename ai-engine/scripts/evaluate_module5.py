@@ -137,11 +137,29 @@ def evaluate_one(
     X_train, X_test = X[:-n_test], X[-n_test:]
     y_train, y_test = y[:-n_test], y[-n_test:]
 
-    if classifier_type == "mlp_deep":
+    if classifier_type == "svm_rbf":
+        from sklearn.svm import SVC
+        clf = EntropyClassifier(DetectionConfig(classifier_type="mlp"))
+        clf._model = SVC(C=5.0, kernel="rbf", probability=True, random_state=42)
+    elif classifier_type == "ensemble":
+        from sklearn.ensemble import ExtraTreesClassifier, VotingClassifier
+        from sklearn.neural_network import MLPClassifier
+        from sklearn.svm import SVC
+        clf = EntropyClassifier(DetectionConfig(classifier_type="mlp"))
+        clf._model = VotingClassifier(
+            estimators=[
+                ("mlp", MLPClassifier(hidden_layer_sizes=(256, 128), alpha=0.05, max_iter=1500, random_state=42)),
+                ("svc", SVC(C=5.0, kernel="rbf", probability=True, random_state=42)),
+                ("et", ExtraTreesClassifier(n_estimators=300, random_state=42, n_jobs=-1)),
+            ],
+            voting="soft",
+        )
+    elif classifier_type == "mlp_deep":
         cfg = DetectionConfig(classifier_type="mlp", hidden_layer_sizes=(128, 64), max_iter=1500)
+        clf = EntropyClassifier(cfg)
     else:
         cfg = DetectionConfig(classifier_type=classifier_type)
-    clf = EntropyClassifier(cfg)
+        clf = EntropyClassifier(cfg)
     clf.fit(X_train, y_train)
 
     y_pred = clf.predict(X_test)
@@ -178,7 +196,7 @@ def main() -> None:
         help="Attention entropy feature set",
     )
     parser.add_argument(
-        "--classifier", default="gboost", choices=["mlp", "mlp_deep", "gboost"],
+        "--classifier", default="gboost", choices=["mlp", "mlp_deep", "svm_rbf", "ensemble", "gboost"],
         help="EntropyClassifier backend",
     )
     args = parser.parse_args()
