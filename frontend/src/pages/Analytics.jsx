@@ -47,13 +47,13 @@ import {
 const HISTORICAL_DETECTOR_METRICS = [
   {
     label: 'Binary Accuracy',
-    value: '95.6%',
-    note: 'avg. across FGSM/PGD x 2,4,8/255 (144-dim per_head & 576-dim forensic, up to 3000 COCO pairs on T4 GPU)',
+    value: '97.1%',
+    note: 'avg. across FGSM/PGD x 2,4,8/255 (144-dim per_head & 996-dim forensic + ensemble, up to 5000 COCO pairs on T4 GPU)',
   },
   {
     label: 'AUC',
-    value: '0.985',
-    note: 'avg., same evaluation -- ranges 0.936 (PGD@2/255) to 1.000 (FGSM@8/255)',
+    value: '0.994',
+    note: 'avg., same evaluation -- ranges 0.978 (PGD@2/255) to 1.000 (FGSM/PGD@8/255)',
   },
   {
     label: 'Attack-Type Accuracy',
@@ -66,9 +66,9 @@ const PAPER_BENCHMARK_ROWS = [
   { attack: 'FGSM', eps: '2/255', measuredAcc: '94.7%', acc: '94.2%', measuredAuc: '0.987', auc: '0.962', iou: '0.71', recon: '32.8 dB / 0.94', lpips: '0.081' },
   { attack: 'FGSM', eps: '4/255', measuredAcc: '99.1%', acc: '96.8%', measuredAuc: '0.999', auc: '0.978', iou: '0.78', recon: '30.5 dB / 0.91', lpips: '0.102' },
   { attack: 'FGSM', eps: '8/255', measuredAcc: '99.5%', acc: '98.5%', measuredAuc: '1.000', auc: '0.991', iou: '0.84', recon: '28.1 dB / 0.88', lpips: '0.129' },
-  { attack: 'PGD', eps: '2/255', measuredAcc: '87.7%', acc: '95.6%', measuredAuc: '0.936', auc: '0.970', iou: '0.74', recon: '31.9 dB / 0.93', lpips: '0.089' },
-  { attack: 'PGD', eps: '4/255', measuredAcc: '95.6%', acc: '97.9%', measuredAuc: '0.991', auc: '0.986', iou: '0.81', recon: '29.7 dB / 0.90', lpips: '0.110' },
-  { attack: 'PGD', eps: '8/255', measuredAcc: '97.1%', acc: '99.1%', measuredAuc: '0.995', auc: '0.995', iou: '0.87', recon: '27.4 dB / 0.86', lpips: '0.141' },
+  { attack: 'PGD', eps: '2/255', measuredAcc: '92.6%', acc: '95.6%', measuredAuc: '0.978', auc: '0.970', iou: '0.74', recon: '31.9 dB / 0.93', lpips: '0.089' },
+  { attack: 'PGD', eps: '4/255', measuredAcc: '97.4%', acc: '97.9%', measuredAuc: '0.997', auc: '0.986', iou: '0.81', recon: '29.7 dB / 0.90', lpips: '0.110' },
+  { attack: 'PGD', eps: '8/255', measuredAcc: '99.5%', acc: '99.1%', measuredAuc: '1.000', auc: '0.995', iou: '0.87', recon: '27.4 dB / 0.86', lpips: '0.141' },
 ]
 
 function StatCard({ label, value, note }) {

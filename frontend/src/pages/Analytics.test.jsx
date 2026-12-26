@@ -64,8 +64,8 @@ describe('Analytics page', () => {
   it('always shows the historical detector metrics, even with no live data', () => {
     renderAnalytics()
     expect(screen.getByText('Binary Accuracy')).toBeInTheDocument()
-    expect(screen.getAllByText('95.6%').length).toBeGreaterThan(0)
-    expect(screen.getByText('0.985')).toBeInTheDocument()
+    expect(screen.getAllByText('97.1%').length).toBeGreaterThan(0)
+    expect(screen.getByText('0.994')).toBeInTheDocument()
   })
 
   it('shows real case statistics from the backend, and the remaining honest placeholder', async () => {
