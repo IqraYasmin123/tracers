@@ -78,28 +78,50 @@ def _extract_features(vlm, pixel_values, feature_mode: str):
     return extract_attention_entropy(vlm, pixel_values)
 
 
+def _precompute_dataset(vlm, dataset, feature_mode: str, batch_size: int = 32):
+    """Preprocess images, encode captions, and extract clean features ONCE across all rows."""
+    import torch
+
+    total = len(dataset)
+    pixel_list, text_list, clean_feat_list = [], [], []
+    print(f"Precomputing clean embeddings & entropy features for {total} samples (batch_size={batch_size})...", flush=True)
+    for start in range(0, total, batch_size):
+        end = min(start + batch_size, total)
+        batch_samples = [dataset[i] for i in range(start, end)]
+        batch_pixels = torch.cat([vlm.preprocess_image(s["image"]) for s in batch_samples], dim=0)
+        batch_texts = vlm.encode_text([s["caption"] for s in batch_samples])
+        batch_clean_feats = _extract_features(vlm, batch_pixels, feature_mode).detach().cpu().numpy()
+
+        for j in range(end - start):
+            pixel_list.append(batch_pixels[j : j + 1])
+            text_list.append(batch_texts[j : j + 1])
+            clean_feat_list.append(batch_clean_feats[j])
+
+        if end % 320 == 0 or end == total:
+            print(f"  precompute progress: {end}/{total}", flush=True)
+
+    return pixel_list, text_list, clean_feat_list
+
+
 def evaluate_one(
     vlm,
-    dataset,
+    precomputed,
     attack_type: str,
     epsilon: float,
     feature_mode: str = "rich",
     classifier_type: str = "gboost",
     test_ratio: float = 0.25,
 ) -> RowResult:
+    pixel_list, text_list, clean_features = precomputed
     attack = build_attack(attack_type, epsilon)
 
-    clean_features, adv_features = [], []
-    for i in range(len(dataset)):
-        sample = dataset[i]
-        pixel_values = vlm.preprocess_image(sample["image"])
-        text_embeds = vlm.encode_text([sample["caption"]])
-
-        clean_entropy = _extract_features(vlm, pixel_values, feature_mode)
-        adv_pixel_values = attack.generate(vlm, pixel_values, text_embeds)
+    adv_features = []
+    total = len(pixel_list)
+    for i in range(total):
+        if (i + 1) % 100 == 0 or (i + 1) == total:
+            print(f"    progress: {i + 1}/{total}", flush=True)
+        adv_pixel_values = attack.generate(vlm, pixel_list[i], text_list[i])
         adv_entropy = _extract_features(vlm, adv_pixel_values, feature_mode)
-
-        clean_features.append(clean_entropy.detach().cpu().numpy()[0])
         adv_features.append(adv_entropy.detach().cpu().numpy()[0])
 
     X = np.array(clean_features + adv_features)
@@ -162,14 +184,16 @@ def main() -> None:
     vlm = CLIPVLM(VLMConfig())
     print(f"VLM loaded on device: {vlm.device}\n")
 
+    precomputed = _precompute_dataset(vlm, dataset, args.features)
+
     results: list[RowResult] = []
     for attack_type in args.attacks:
         for epsilon in args.epsilons:
             eps_frac = f"{round(epsilon * 255)}/255"
-            print(f"Evaluating {attack_type.upper()} @ epsilon={eps_frac} ...")
+            print(f"Evaluating {attack_type.upper()} @ epsilon={eps_frac} ...", flush=True)
             start = time.time()
             result = evaluate_one(
-                vlm, dataset, attack_type, epsilon,
+                vlm, precomputed, attack_type, epsilon,
                 feature_mode=args.features, classifier_type=args.classifier,
             )
             elapsed = time.time() - start
