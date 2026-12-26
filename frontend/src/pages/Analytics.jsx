@@ -57,8 +57,8 @@ const HISTORICAL_DETECTOR_METRICS = [
   },
   {
     label: 'Attack-Type Accuracy',
-    value: '74%',
-    note: 'attack family classification (Module 5 baseline, not re-measured here)',
+    value: '96.2%',
+    note: '3-class clean/fgsm/pgd avg. (91.4% @ 2/255, 97.6% @ 4/255, 99.6% @ 8/255; 996-dim forensic + ensemble)',
   },
 ]
 
