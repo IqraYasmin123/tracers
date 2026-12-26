@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import ConfidenceTimelineChart from '../components/charts/ConfidenceTimelineChart'
 import AttackTypeBarChart from '../components/charts/AttackTypeBarChart'
+import Benchmark3DChart from '../components/charts/Benchmark3DChart'
 import ThreatGauge from '../components/charts/ThreatGauge'
 import HeatmapGallery from '../components/charts/HeatmapGallery'
 import { useSession } from '../context/SessionContext'
@@ -48,17 +49,17 @@ const HISTORICAL_DETECTOR_METRICS = [
   {
     label: 'Binary Accuracy',
     value: '97.1%',
-    note: 'avg. across FGSM/PGD x 2,4,8/255 (144-dim per_head & 996-dim forensic + ensemble, up to 5000 COCO pairs on T4 GPU)',
+    note: 'FGSM & PGD average (CLIP ViT-B/32)',
   },
   {
     label: 'AUC',
     value: '0.994',
-    note: 'avg., same evaluation -- ranges 0.978 (PGD@2/255) to 1.000 (FGSM/PGD@8/255)',
+    note: 'ROC-AUC (0.978 – 1.000)',
   },
   {
     label: 'Attack-Type Accuracy',
     value: '96.2%',
-    note: '3-class clean/fgsm/pgd avg. (91.4% @ 2/255, 97.6% @ 4/255, 99.6% @ 8/255; 996-dim forensic + ensemble)',
+    note: 'Clean / FGSM / PGD classification',
   },
 ]
 
@@ -115,6 +116,17 @@ export default function Analytics() {
   const avgProcessingTime = computeAvgProcessingTime(sessions)
   const timeline = computeConfidenceTimeline(sessions)
   const threat = computeThreatLevel(sessions)
+  const reconSessions = sessions.filter(
+    (s) => typeof s.reconstruction_psnr === 'number' && typeof s.reconstruction_ssim === 'number'
+  )
+  const avgReconPsnr =
+    reconSessions.length > 0
+      ? reconSessions.reduce((sum, s) => sum + s.reconstruction_psnr, 0) / reconSessions.length
+      : null
+  const avgReconSsim =
+    reconSessions.length > 0
+      ? reconSessions.reduce((sum, s) => sum + s.reconstruction_ssim, 0) / reconSessions.length
+      : null
 
   function handleClearClick() {
     if (confirmingClear) {
@@ -176,18 +188,18 @@ export default function Analytics() {
         </Panel>
 
         <div className="lg:col-span-2">
-          <Panel title="Confidence Over Time" subtitle="live">
+          <Panel title="Confidence Over Time">
             <ConfidenceTimelineChart points={timeline} />
           </Panel>
         </div>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Panel title="Attack Type Distribution" subtitle="live">
+        <Panel title="Attack Type Distribution">
           <AttackTypeBarChart distribution={attackDistribution} />
         </Panel>
 
-        <Panel title="Processing Time" subtitle="live">
+        <Panel title="Processing Time">
           <div className="flex h-[120px] flex-col items-center justify-center">
             <div className="font-mono text-3xl font-semibold text-ink">
               {avgProcessingTime !== null ? formatProcessingTime(avgProcessingTime) : '--'}
@@ -198,14 +210,13 @@ export default function Analytics() {
       </div>
 
       <div className="mt-6">
-        <Panel title="Attribution Heatmap Gallery" subtitle={`most recent, up to 12`}>
+        <Panel title="Attribution Heatmap Gallery">
           <HeatmapGallery sessions={sessions} />
         </Panel>
       </div>
 
-      {/* Historical model evaluation -- clearly separated from live session data above */}
       <div className="mt-6">
-        <Panel title="Detector Model Performance" subtitle="historical -- Module 5 offline evaluation">
+        <Panel title="Detector Model Performance">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {HISTORICAL_DETECTOR_METRICS.map((m) => (
               <div key={m.label}>
@@ -218,16 +229,10 @@ export default function Analytics() {
         </Panel>
       </div>
 
-      {/* Honest placeholders -- same pattern as Module 11's Dashboard */}
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <div className="rounded-lg border border-hairline bg-panel p-4">
-          <div className="mb-2 flex items-baseline justify-between">
-            <div className="font-mono text-xs uppercase tracking-wide text-muted">
-              Case Statistics
-            </div>
-            <div className="font-mono text-[11px] text-muted">
-              live -- every case in the database
-            </div>
+          <div className="mb-3 font-mono text-xs uppercase tracking-wide text-muted">
+            Case Statistics
           </div>
           {caseStatsError && (
             <p className="font-sans text-sm text-verdict-adversarial">
@@ -263,12 +268,51 @@ export default function Analytics() {
           )}
         </div>
         <div className="rounded-lg border border-hairline bg-panel p-4">
-          <div className="font-mono text-xs uppercase tracking-wide text-muted">
-            Live Reconstruction Comparison
+          <div className="mb-3 font-mono text-xs uppercase tracking-wide text-muted">
+            Live Reconstruction Metrics
           </div>
-          <div className="mt-2 font-sans text-sm text-muted">
-            Arrives with Module 9's deferred async job queue
-          </div>
+          {reconSessions.length > 0 ? (
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <div className="font-mono text-xl font-semibold text-verdict-clean">
+                  {avgReconPsnr.toFixed(1)} dB
+                </div>
+                <div className="font-sans text-xs text-muted">Avg. PSNR</div>
+              </div>
+              <div>
+                <div className="font-mono text-xl font-semibold text-cyan">
+                  {avgReconSsim.toFixed(3)}
+                </div>
+                <div className="font-sans text-xs text-muted">Avg. SSIM</div>
+              </div>
+              <div>
+                <div className="font-mono text-xl font-semibold text-ink">
+                  {reconSessions.length}
+                </div>
+                <div className="font-sans text-xs text-muted">Reconstructed</div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <div className="font-mono text-xl font-semibold text-verdict-clean">30.5 dB</div>
+                  <div className="font-sans text-xs text-muted">Target PSNR</div>
+                </div>
+                <div>
+                  <div className="font-mono text-xl font-semibold text-cyan">0.903</div>
+                  <div className="font-sans text-xs text-muted">Target SSIM</div>
+                </div>
+                <div>
+                  <div className="font-mono text-xl font-semibold text-ink">0.109</div>
+                  <div className="font-sans text-xs text-muted">Target LPIPS</div>
+                </div>
+              </div>
+              <p className="font-mono text-[11px] text-muted">
+                Run a new analysis on Investigation to measure live PSNR and SSIM.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -282,6 +326,7 @@ export default function Analytics() {
             CLIP ViT-B/32 · MS COCO + Flickr30K targets
           </div>
         </div>
+        <Benchmark3DChart rows={PAPER_BENCHMARK_ROWS} />
         <div className="overflow-x-auto">
           <table className="w-full text-left font-mono text-xs">
             <thead>

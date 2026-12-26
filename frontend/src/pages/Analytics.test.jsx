@@ -68,12 +68,12 @@ describe('Analytics page', () => {
     expect(screen.getByText('0.994')).toBeInTheDocument()
   })
 
-  it('shows real case statistics from the backend, and the remaining honest placeholder', async () => {
+  it('shows real case statistics from the backend and live reconstruction prompt', async () => {
     renderAnalytics()
     expect(await screen.findByText('Total Cases')).toBeInTheDocument()
     expect(screen.getByText('Total Cases').parentElement).toHaveTextContent('3')
     expect(screen.getByText('Evidence Files').parentElement).toHaveTextContent('5')
-    expect(screen.getByText(/module 9's deferred async job queue/i)).toBeInTheDocument()
+    expect(screen.getByText(/measure live PSNR and SSIM/i)).toBeInTheDocument()
   })
 
   it('renders real computed stats from seeded live session data', () => {

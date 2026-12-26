@@ -77,6 +77,11 @@ export function SessionProvider({ children }) {
       sha256_hash: result.sha256_hash ?? null,
       attribution_method: result.attribution_method ?? null,
       attribution_heatmap_png_base64: result.attribution_heatmap_png_base64 ?? null,
+      reconstruction_method: result.reconstruction_method ?? null,
+      reconstruction_psnr:
+        typeof result.reconstruction_psnr === 'number' ? result.reconstruction_psnr : null,
+      reconstruction_ssim:
+        typeof result.reconstruction_ssim === 'number' ? result.reconstruction_ssim : null,
     }
     // Newest first, capped at MAX_SESSIONS.
     setSessions((prev) => [record, ...prev].slice(0, MAX_SESSIONS))
