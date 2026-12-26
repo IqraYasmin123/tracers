@@ -114,6 +114,41 @@ def compute_per_head_entropy_from_attentions(
     return torch.cat(per_layer_head_entropies, dim=1)  # [batch, num_layers * num_heads]
 
 
+def compute_forensic_entropy_from_attentions(
+    attentions: tuple[torch.Tensor, ...],
+) -> torch.Tensor:
+    """Compute rich per-head + CLS-token forensic entropy features across all layers.
+
+    For each layer and each attention head, extracts:
+    1. CLS-token attention entropy [batch, heads]
+    2. Patch-token mean entropy [batch, heads]
+    3. Patch-token std entropy [batch, heads]
+    4. Max token entropy [batch, heads]
+
+    Produces [batch, num_layers * num_heads * 4] (576 dims for CLIP ViT-B/32) to
+    capture subtle low-epsilon PGD perturbations that head-averaging smooths out.
+    """
+    if len(attentions) == 0:
+        raise DetectionError(
+            "Received an empty attentions tuple — cannot compute entropy. This usually means "
+            "the VLM's attention backend doesn't support output_attentions=True (see Module 2's "
+            "eager-attention fix)."
+        )
+
+    layer_feats = []
+    for layer_attention in attentions:
+        probabilities = layer_attention.clamp(min=1e-9)
+        entropy = -(probabilities * probabilities.log()).sum(dim=-1)  # [batch, heads, tokens]
+        cls_ent = entropy[:, :, 0]
+        patch_ent = entropy[:, :, 1:] if entropy.shape[-1] > 1 else entropy
+        patch_mean = patch_ent.mean(dim=-1)
+        patch_std = patch_ent.std(dim=-1, unbiased=False)
+        tok_max = entropy.max(dim=-1).values
+        layer_feats.extend([cls_ent, patch_mean, patch_std, tok_max])
+
+    return torch.cat(layer_feats, dim=1)
+
+
 def extract_attention_entropy(vlm: BaseVLM, pixel_values: torch.Tensor) -> torch.Tensor:
     """Extract the (plain, mean-only) attention-entropy feature vector for a real image
     via a real VLM."""
@@ -132,3 +167,9 @@ def extract_per_head_entropy(vlm: BaseVLM, pixel_values: torch.Tensor) -> torch.
     """Extract per-head attention-entropy features [batch, num_layers * num_heads]."""
     attentions = vlm.get_vision_attentions(pixel_values)
     return compute_per_head_entropy_from_attentions(attentions)
+
+
+def extract_forensic_entropy(vlm: BaseVLM, pixel_values: torch.Tensor) -> torch.Tensor:
+    """Extract rich per-head + CLS forensic entropy features [batch, 4 * num_layers * num_heads]."""
+    attentions = vlm.get_vision_attentions(pixel_values)
+    return compute_forensic_entropy_from_attentions(attentions)

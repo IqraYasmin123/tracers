@@ -42,6 +42,7 @@ from src.detection.detector import EntropyClassifier  # noqa: E402
 from src.detection.config import DetectionConfig  # noqa: E402
 from src.detection.features import (  # noqa: E402
     extract_attention_entropy,
+    extract_forensic_entropy,
     extract_per_head_entropy,
     extract_rich_features,
 )
@@ -71,6 +72,8 @@ def build_attack(attack_type: str, epsilon: float):
 
 
 def _extract_features(vlm, pixel_values, feature_mode: str):
+    if feature_mode == "forensic":
+        return extract_forensic_entropy(vlm, pixel_values)
     if feature_mode == "per_head":
         return extract_per_head_entropy(vlm, pixel_values)
     if feature_mode == "rich":
@@ -134,7 +137,11 @@ def evaluate_one(
     X_train, X_test = X[:-n_test], X[-n_test:]
     y_train, y_test = y[:-n_test], y[-n_test:]
 
-    clf = EntropyClassifier(DetectionConfig(classifier_type=classifier_type))
+    if classifier_type == "mlp_deep":
+        cfg = DetectionConfig(classifier_type="mlp", hidden_layer_sizes=(128, 64), max_iter=1500)
+    else:
+        cfg = DetectionConfig(classifier_type=classifier_type)
+    clf = EntropyClassifier(cfg)
     clf.fit(X_train, y_train)
 
     y_pred = clf.predict(X_test)
@@ -167,11 +174,11 @@ def main() -> None:
         help="Attack types to evaluate",
     )
     parser.add_argument(
-        "--features", default="rich", choices=["mean", "rich", "per_head"],
+        "--features", default="rich", choices=["mean", "rich", "per_head", "forensic"],
         help="Attention entropy feature set",
     )
     parser.add_argument(
-        "--classifier", default="gboost", choices=["mlp", "gboost"],
+        "--classifier", default="gboost", choices=["mlp", "mlp_deep", "gboost"],
         help="EntropyClassifier backend",
     )
     args = parser.parse_args()
