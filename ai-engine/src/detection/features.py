@@ -117,16 +117,19 @@ def compute_per_head_entropy_from_attentions(
 def compute_forensic_entropy_from_attentions(
     attentions: tuple[torch.Tensor, ...],
 ) -> torch.Tensor:
-    """Compute rich per-head + CLS-token forensic entropy features across all layers.
+    """Compute rich per-head + CLS-token forensic entropy & concentration features.
 
     For each layer and each attention head, extracts:
-    1. CLS-token attention entropy [batch, heads]
-    2. Patch-token mean entropy [batch, heads]
-    3. Patch-token std entropy [batch, heads]
-    4. Max token entropy [batch, heads]
+    1. CLS-token Shannon entropy [batch, heads]
+    2. Patch-token mean Shannon entropy [batch, heads]
+    3. Patch-token std Shannon entropy [batch, heads]
+    4. Max token Shannon entropy [batch, heads]
+    5. CLS-token max attention weight [batch, heads]
+    6. CLS-token Renyi-2 collision entropy [batch, heads]
+    Plus cross-layer deltas of patch-token mean entropy across adjacent layers.
 
-    Produces [batch, num_layers * num_heads * 4] (576 dims for CLIP ViT-B/32) to
-    capture subtle low-epsilon PGD perturbations that head-averaging smooths out.
+    Produces [batch, num_layers * num_heads * 6 + (num_layers - 1) * num_heads]
+    (996 dims for CLIP ViT-B/32) to capture subtle low-epsilon PGD perturbations.
     """
     if len(attentions) == 0:
         raise DetectionError(
@@ -136,15 +139,24 @@ def compute_forensic_entropy_from_attentions(
         )
 
     layer_feats = []
+    patch_means = []
     for layer_attention in attentions:
         probabilities = layer_attention.clamp(min=1e-9)
         entropy = -(probabilities * probabilities.log()).sum(dim=-1)  # [batch, heads, tokens]
+        cls_probs = probabilities[:, :, 0, :]  # [batch, heads, tokens]
         cls_ent = entropy[:, :, 0]
         patch_ent = entropy[:, :, 1:] if entropy.shape[-1] > 1 else entropy
         patch_mean = patch_ent.mean(dim=-1)
         patch_std = patch_ent.std(dim=-1, unbiased=False)
         tok_max = entropy.max(dim=-1).values
-        layer_feats.extend([cls_ent, patch_mean, patch_std, tok_max])
+        cls_max_attn = cls_probs.max(dim=-1).values
+        cls_renyi2 = -(cls_probs.pow(2).sum(dim=-1).clamp(min=1e-9).log())
+
+        patch_means.append(patch_mean)
+        layer_feats.extend([cls_ent, patch_mean, patch_std, tok_max, cls_max_attn, cls_renyi2])
+
+    for i in range(len(patch_means) - 1):
+        layer_feats.append(patch_means[i + 1] - patch_means[i])
 
     return torch.cat(layer_feats, dim=1)
 

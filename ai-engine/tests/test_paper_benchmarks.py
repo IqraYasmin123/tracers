@@ -39,7 +39,7 @@ def test_per_head_entropy_shape_matches_vit_b32():
     assert features.shape == (2, 144)
 
     forensic = compute_forensic_entropy_from_attentions(attentions)
-    assert forensic.shape == (2, 576)
+    assert forensic.shape == (2, 996)
 
 
 def test_attribution_iou_and_localization_error():

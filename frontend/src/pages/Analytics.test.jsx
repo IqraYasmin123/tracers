@@ -64,7 +64,7 @@ describe('Analytics page', () => {
   it('always shows the historical detector metrics, even with no live data', () => {
     renderAnalytics()
     expect(screen.getByText('Binary Accuracy')).toBeInTheDocument()
-    expect(screen.getByText('95.1%')).toBeInTheDocument()
+    expect(screen.getAllByText('95.6%').length).toBeGreaterThan(0)
     expect(screen.getByText('0.985')).toBeInTheDocument()
   })
 

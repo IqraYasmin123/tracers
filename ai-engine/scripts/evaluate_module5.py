@@ -106,6 +106,28 @@ def _precompute_dataset(vlm, dataset, feature_mode: str, batch_size: int = 32):
     return pixel_list, text_list, clean_feat_list
 
 
+def _batched_attack_generate(vlm, attack_type: str, epsilon: float, batch_pixels, batch_texts):
+    """Batched FGSM/PGD generation matching FGSMAttack/PGDAttack per-sample loss."""
+    import torch
+
+    alpha = min(epsilon / 4, 2 / 255)
+    steps = 1 if attack_type == "fgsm" else 10
+    step_size = epsilon if attack_type == "fgsm" else alpha
+
+    original = batch_pixels.clone().detach()
+    adv = batch_pixels.clone().detach()
+    for _ in range(steps):
+        adv.requires_grad_(True)
+        img_embeds = vlm.encode_image(adv, requires_grad=True)
+        # Paired cosine similarity per sample (exact match to single-sample similarity_loss)
+        loss = -(img_embeds * batch_texts).sum(dim=-1).mean()
+        grad = torch.autograd.grad(loss, adv)[0]
+        adv = adv.detach() + step_size * grad.sign()
+        if attack_type == "pgd":
+            adv = torch.max(torch.min(adv, original + epsilon), original - epsilon)
+    return adv.detach()
+
+
 def evaluate_one(
     vlm,
     precomputed,
@@ -114,18 +136,23 @@ def evaluate_one(
     feature_mode: str = "rich",
     classifier_type: str = "gboost",
     test_ratio: float = 0.25,
+    batch_size: int = 32,
 ) -> RowResult:
-    pixel_list, text_list, clean_features = precomputed
-    attack = build_attack(attack_type, epsilon)
+    import torch
 
+    pixel_list, text_list, clean_features = precomputed
     adv_features = []
     total = len(pixel_list)
-    for i in range(total):
-        if (i + 1) % 100 == 0 or (i + 1) == total:
-            print(f"    progress: {i + 1}/{total}", flush=True)
-        adv_pixel_values = attack.generate(vlm, pixel_list[i], text_list[i])
-        adv_entropy = _extract_features(vlm, adv_pixel_values, feature_mode)
-        adv_features.append(adv_entropy.detach().cpu().numpy()[0])
+    for start in range(0, total, batch_size):
+        end = min(start + batch_size, total)
+        batch_pixels = torch.cat(pixel_list[start:end], dim=0)
+        batch_texts = torch.cat(text_list[start:end], dim=0)
+        adv_batch = _batched_attack_generate(vlm, attack_type, epsilon, batch_pixels, batch_texts)
+        adv_entropy = _extract_features(vlm, adv_batch, feature_mode).detach().cpu().numpy()
+        for j in range(end - start):
+            adv_features.append(adv_entropy[j])
+        if end % 320 == 0 or end == total:
+            print(f"    progress: {end}/{total}", flush=True)
 
     X = np.array(clean_features + adv_features)
     y = np.array(["clean"] * len(clean_features) + ["adversarial"] * len(adv_features))
@@ -142,14 +169,15 @@ def evaluate_one(
         clf = EntropyClassifier(DetectionConfig(classifier_type="mlp"))
         clf._model = SVC(C=5.0, kernel="rbf", probability=True, random_state=42)
     elif classifier_type == "ensemble":
-        from sklearn.ensemble import ExtraTreesClassifier, VotingClassifier
+        from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier, VotingClassifier
         from sklearn.neural_network import MLPClassifier
         from sklearn.svm import SVC
         clf = EntropyClassifier(DetectionConfig(classifier_type="mlp"))
         clf._model = VotingClassifier(
             estimators=[
-                ("mlp", MLPClassifier(hidden_layer_sizes=(256, 128), alpha=0.05, max_iter=1500, random_state=42)),
-                ("svc", SVC(C=5.0, kernel="rbf", probability=True, random_state=42)),
+                ("mlp", MLPClassifier(hidden_layer_sizes=(256, 128, 64), alpha=0.05, max_iter=1500, random_state=42)),
+                ("svc", SVC(C=10.0, kernel="rbf", probability=True, random_state=42)),
+                ("hgb", HistGradientBoostingClassifier(max_iter=300, max_depth=6, learning_rate=0.05, random_state=42)),
                 ("et", ExtraTreesClassifier(n_estimators=300, random_state=42, n_jobs=-1)),
             ],
             voting="soft",
