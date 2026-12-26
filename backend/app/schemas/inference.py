@@ -23,6 +23,13 @@ class AnalysisResponse(BaseModel):
     )
     attribution_peak_fraction: float
 
+    reconstructed_image_png_base64: Optional[str] = Field(
+        None, description="Base64-encoded PNG of the attribution-guided reconstructed image"
+    )
+    reconstruction_method: Optional[str] = None
+    reconstruction_psnr: Optional[float] = None
+    reconstruction_ssim: Optional[float] = None
+
     explanation_summary: str
     explanation_details: list[str]
 

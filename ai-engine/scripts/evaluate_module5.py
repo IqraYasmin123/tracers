@@ -227,6 +227,10 @@ def main() -> None:
         "--classifier", default="gboost", choices=["mlp", "mlp_deep", "svm_rbf", "ensemble", "gboost"],
         help="EntropyClassifier backend",
     )
+    parser.add_argument(
+        "--task", default="binary", choices=["binary", "attack_type"],
+        help="binary (clean vs adversarial) or attack_type (3-class clean/fgsm/pgd)",
+    )
     args = parser.parse_args()
 
     print(f"Loading COCO dataset from '{args.root_dir}' (max_samples={args.max_samples})...")
@@ -238,6 +242,50 @@ def main() -> None:
     print(f"VLM loaded on device: {vlm.device}\n")
 
     precomputed = _precompute_dataset(vlm, dataset, args.features)
+
+    if args.task == "attack_type":
+        import torch
+        pixel_list, text_list, clean_features = precomputed
+        total = len(pixel_list)
+        for epsilon in args.epsilons:
+            eps_frac = f"{round(epsilon * 255)}/255"
+            print(f"Evaluating 3-class Attack-Type (clean/fgsm/pgd) @ epsilon={eps_frac} ...", flush=True)
+            fgsm_feats, pgd_feats = [], []
+            for start in range(0, total, 32):
+                end = min(start + 32, total)
+                bp = torch.cat(pixel_list[start:end], dim=0)
+                bt = torch.cat(text_list[start:end], dim=0)
+                fgsm_adv = _batched_attack_generate(vlm, "fgsm", epsilon, bp, bt)
+                pgd_adv = _batched_attack_generate(vlm, "pgd", epsilon, bp, bt)
+                f_np = _extract_features(vlm, fgsm_adv, args.features).detach().cpu().numpy()
+                p_np = _extract_features(vlm, pgd_adv, args.features).detach().cpu().numpy()
+                for j in range(end - start):
+                    fgsm_feats.append(f_np[j])
+                    pgd_feats.append(p_np[j])
+            X = np.array(clean_features + fgsm_feats + pgd_feats)
+            y = np.array(["clean"] * len(clean_features) + ["fgsm"] * len(fgsm_feats) + ["pgd"] * len(pgd_feats))
+            rng = np.random.RandomState(42)
+            idx = rng.permutation(len(X))
+            X, y = X[idx], y[idx]
+            n_test = max(1, int(len(X) * 0.25))
+            clf = _build_classifier(args.classifier) if "_build_classifier" in globals() else EntropyClassifier(DetectionConfig(classifier_type="mlp"))
+            if args.classifier == "ensemble":
+                from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier, VotingClassifier
+                from sklearn.neural_network import MLPClassifier
+                from sklearn.svm import SVC
+                clf._model = VotingClassifier(
+                    estimators=[
+                        ("mlp", MLPClassifier(hidden_layer_sizes=(256, 128, 64), alpha=0.05, max_iter=1500, random_state=42)),
+                        ("svc", SVC(C=10.0, kernel="rbf", probability=True, random_state=42)),
+                        ("hgb", HistGradientBoostingClassifier(max_iter=300, max_depth=6, learning_rate=0.05, random_state=42)),
+                        ("et", ExtraTreesClassifier(n_estimators=300, random_state=42, n_jobs=-1)),
+                    ],
+                    voting="soft",
+                )
+            clf.fit(X[:-n_test], y[:-n_test])
+            acc = accuracy_score(y[-n_test:], clf.predict(X[-n_test:]))
+            print(f"  attack_type @ {eps_frac}: acc={acc * 100:.1f}% (n_test={n_test})\n", flush=True)
+        return
 
     results: list[RowResult] = []
     for attack_type in args.attacks:

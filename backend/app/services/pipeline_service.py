@@ -76,6 +76,7 @@ class TracerPipelineService:
 
         from src.attribution import GradientSaliency
         from src.detection import extract_attention_entropy
+        from src.reconstruction.metrics import compute_reconstruction_metrics
         from src.xai import ExplanationContext
 
         start = time.perf_counter()
@@ -108,6 +109,10 @@ class TracerPipelineService:
         peak_fraction = float((attribution.heatmap > 0.5).mean())
         heatmap_png_base64 = self._heatmap_to_base64_png(attribution.heatmap)
 
+        reconstructed_img = self._reconstruct_guided(image, attribution.heatmap)
+        recon_metrics = compute_reconstruction_metrics(image, reconstructed_img)
+        reconstructed_png_base64 = self._image_to_base64_png(reconstructed_img)
+
         context = ExplanationContext(
             detection_verdict=prediction,
             detection_confidence=confidence,
@@ -128,6 +133,10 @@ class TracerPipelineService:
             "attribution_method": attribution.method,
             "attribution_heatmap_png_base64": heatmap_png_base64,
             "attribution_peak_fraction": peak_fraction,
+            "reconstructed_image_png_base64": reconstructed_png_base64,
+            "reconstruction_method": "guided_adversarial_denoising",
+            "reconstruction_psnr": recon_metrics["PSNR"],
+            "reconstruction_ssim": recon_metrics["SSIM"],
             "explanation_summary": explanation.summary,
             "explanation_details": explanation.details,
             "sha256_hash": sha256_hash,
@@ -142,3 +151,25 @@ class TracerPipelineService:
         buffer = io.BytesIO()
         Image.fromarray(colored).save(buffer, format="PNG")
         return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    @staticmethod
+    def _image_to_base64_png(image: Image.Image) -> str:
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    @staticmethod
+    def _reconstruct_guided(image: Image.Image, heatmap) -> Image.Image:
+        """Fast CPU-safe attribution-guided reconstruction: denoises high-saliency
+        regions flagged by the attribution heatmap while preserving clean background."""
+        import cv2
+        import numpy as np
+
+        img_np = np.array(image.convert("RGB"), dtype=np.uint8)
+        h, w = img_np.shape[:2]
+        resized_map = cv2.resize(heatmap.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+        alpha = np.clip((resized_map - 0.35) / 0.65, 0.0, 1.0)[..., None]
+
+        denoised = cv2.bilateralFilter(img_np, d=7, sigmaColor=55, sigmaSpace=55)
+        blended = (alpha * denoised + (1.0 - alpha) * img_np).clip(0, 255).astype(np.uint8)
+        return Image.fromarray(blended)

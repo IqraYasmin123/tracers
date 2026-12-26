@@ -224,6 +224,29 @@ export default function Investigation() {
                 </div>
               )}
 
+              {result.reconstructed_image_png_base64 && (
+                <div className="rounded-lg border border-hairline bg-panel p-4">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-xs uppercase tracking-wide text-muted">
+                      Reconstructed Clean Image ({result.reconstruction_method || 'guided'})
+                    </span>
+                    <span className="font-mono text-[11px] text-verdict-clean">
+                      {result.reconstruction_psnr !== null && result.reconstruction_psnr !== undefined
+                        ? `PSNR ${result.reconstruction_psnr.toFixed(1)} dB`
+                        : ''}
+                      {result.reconstruction_ssim !== null && result.reconstruction_ssim !== undefined
+                        ? ` · SSIM ${result.reconstruction_ssim.toFixed(3)}`
+                        : ''}
+                    </span>
+                  </div>
+                  <img
+                    src={`data:image/png;base64,${result.reconstructed_image_png_base64}`}
+                    alt="Reconstructed clean evidence"
+                    className="w-full rounded-md"
+                  />
+                </div>
+              )}
+
               <div className="rounded-lg border border-hairline bg-panel p-4">
                 <div className="mb-2 font-mono text-xs uppercase tracking-wide text-muted">
                   Explainability Panel
